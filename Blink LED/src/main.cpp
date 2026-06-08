@@ -16,7 +16,7 @@ int main(void) {
     // configure the system clock to run at 80 MHz using the internal oscillator (HSI)
     SystemClock_Config();
 
-    // initialize the Port A Pin 5 hardware properties (Direction, speed, pull-up/down resistors)
+    // initialize the Port A Pin 5 
     GPIO_Init();
 
     // main loop
@@ -24,8 +24,8 @@ int main(void) {
         // Invert the current logic state of PA5. If it is HIGH (3.3V), turn it LOW (0V); if LOW, turn it HIGH.
         HAL_GPIO_TogglePin(LED_GPIO_PORT, LED_PIN);
         
-        // Pause for 500 milliseconds using the internal SysTick counter
-        HAL_Delay(5000);
+        // Pause for 500 milliseconds
+        HAL_Delay(500);
     }
 }
 
@@ -51,26 +51,40 @@ static void GPIO_Init(void) {
 }
 
 void SystemClock_Config(void) {
-    // enable Power Clock & set Voltage Scale 1 (Required for >26 MHz)
+    // enable clock 
     RCC->APB1ENR1 |= RCC_APB1ENR1_PWREN;
     PWR->CR1 = (PWR->CR1 & ~PWR_CR1_VOS) | PWR_CR1_VOS_0;
 
-    // turn on HSI (16 MHz) and wait 
+    // turn on HSI (16 MHz) and wait
     RCC->CR |= RCC_CR_HSION;
     while (!(RCC->CR & RCC_CR_HSIRDY));
 
-    // configure PLL: Source=HSI, M=/1 (00), N=x10 (10), R=/2 (00)
-    // 16 MHz * 10 / 2 = 80 MHz
-    RCC->PLLCFGR = (0x2 << 0) | (10 << 8) | RCC_PLLCFGR_PLLREN; 
+    // configure PLL: HSI (16 MHz) / M(1) * N(10) / R(2) = 80 MHz
+    RCC->PLLCFGR &= ~(RCC_PLLCFGR_PLLSRC | RCC_PLLCFGR_PLLM | RCC_PLLCFGR_PLLN | RCC_PLLCFGR_PLLR);
+    RCC->PLLCFGR |= RCC_PLLCFGR_PLLSRC_HSI;  
+    RCC->PLLCFGR |= (0 << RCC_PLLCFGR_PLLM_Pos); 
+    RCC->PLLCFGR |= (10 << RCC_PLLCFGR_PLLN_Pos); 
+    RCC->PLLCFGR |= (0 << RCC_PLLCFGR_PLLR_Pos); 
+    RCC->PLLCFGR |= RCC_PLLCFGR_PLLREN; 
+
+    // turn on PLL and wait
     RCC->CR |= RCC_CR_PLLON;
     while (!(RCC->CR & RCC_CR_PLLRDY));
 
-    // flash Latency: Flash memory physically requires 4 wait states at 80 MHz
+    // configure prescalers
+    RCC->CFGR &= ~(RCC_CFGR_HPRE | RCC_CFGR_PPRE1 | RCC_CFGR_PPRE2);
+
+    // flash Latency: 4 wait states for 80 MHz
     FLASH->ACR = (FLASH->ACR & ~FLASH_ACR_LATENCY) | FLASH_ACR_LATENCY_4WS;
 
-    // switch System Clock over to the PLL output
+    // switch System Clock over to the PLL
     RCC->CFGR |= RCC_CFGR_SW_PLL;
     while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL);
+
+    SystemCoreClock = 80000000;             // Update bare-metal clock variable
+    
+    uint32_t hclkFreq = HAL_RCC_GetHCLKFreq(); // Fetch current HCLK frequency from registers
+    HAL_InitTick(TICK_INT_PRIORITY);        // Re-initialize SysTick timer with the new 80MHz baseline
 }
 
 extern "C" {
